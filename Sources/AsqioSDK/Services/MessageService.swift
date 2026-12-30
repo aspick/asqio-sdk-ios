@@ -37,6 +37,10 @@ public actor MessageService {
     ///   - body: メッセージ本文
     /// - Returns: 投稿されたメッセージ
     public func postMessage(ticketId: String, body: String) async throws -> Message {
-        return try await client.request(.postMessage(ticketId: ticketId, body: body))
+        return try await postMessage(ticketId: ticketId, body: body, images: [])
+    }
+
+    func postMessage(ticketId: String, body: String, images: [OutgoingImage]) async throws -> Message {
+        return try await client.request(.postMessage(ticketId: ticketId, body: body, images: images))
     }
 }

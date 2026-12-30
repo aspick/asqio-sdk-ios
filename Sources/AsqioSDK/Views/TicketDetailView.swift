@@ -3,6 +3,8 @@ import SwiftUI
 /// チケット詳細画面
 public struct TicketDetailView: View {
     @StateObject private var viewModel: TicketDetailViewModel
+    @State private var viewedAttachment: Attachment?
+    private let allowsImageAttachments: Bool
     private let onRead: (() -> Void)?
 
     /// チケット詳細画面を作成
@@ -10,11 +12,13 @@ public struct TicketDetailView: View {
     ///   - ticket: 表示するチケット
     ///   - ticketService: チケットサービス
     ///   - messageService: メッセージサービス
+    ///   - allowsImageAttachments: 画像を付けて送れるようにするか。テナントで画像の添付が有効なときに true にする
     ///   - onRead: 既読化完了時のコールバック
     public init(
         ticket: Ticket,
         ticketService: TicketService,
         messageService: MessageService,
+        allowsImageAttachments: Bool = false,
         onRead: (() -> Void)? = nil
     ) {
         self._viewModel = StateObject(
@@ -24,6 +28,7 @@ public struct TicketDetailView: View {
                 messageService: messageService
             )
         )
+        self.allowsImageAttachments = allowsImageAttachments
         self.onRead = onRead
     }
 
@@ -35,6 +40,7 @@ public struct TicketDetailView: View {
 
             MessageInputView(
                 text: $viewModel.newMessageText,
+                imageDraft: allowsImageAttachments ? $viewModel.imageDraft : nil,
                 isSending: viewModel.isSending
             ) {
                 Task {
@@ -52,6 +58,7 @@ public struct TicketDetailView: View {
             await viewModel.markAsRead()
             onRead?()
         }
+        .attachmentViewer($viewedAttachment, load: viewModel.imageData)
         .alert("エラー", isPresented: $viewModel.showError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -77,7 +84,9 @@ public struct TicketDetailView: View {
                     }
 
                     ForEach(viewModel.messages) { message in
-                        MessageBubbleView(message: message)
+                        MessageBubbleView(message: message, loadImage: viewModel.imageData) { attachment in
+                            viewedAttachment = attachment
+                        }
                             .id(message.id)
                     }
                 }
@@ -101,6 +110,7 @@ final class TicketDetailViewModel: ObservableObject {
     @Published var ticket: Ticket
     @Published var messages: [Message] = []
     @Published var newMessageText = ""
+    @Published var imageDraft = ImageDraft()
     @Published var isLoading = false
     @Published var isSending = false
     @Published var error: AsqioError?
@@ -109,18 +119,28 @@ final class TicketDetailViewModel: ObservableObject {
 
     private let ticketService: TicketService
     private let messageService: MessageService
+    private let attachmentLoader: AttachmentLoader
+    /// 取り直した添付。最初に受け取った URL は 15 分で切れるので、あればこちらを使う
+    private var refreshedAttachments: [String: Attachment] = [:]
+    private var refreshTask: Task<Void, Never>?
     private var currentPage = 1
     private let perPage = 50
 
-    /// 返信欄に、書きかけの文があるか
+    /// 返信欄に書きかけの文があるか、画像を選んでいるか
     var hasDraft: Bool {
-        !newMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !newMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !imageDraft.isEmpty
     }
 
-    init(ticket: Ticket, ticketService: TicketService, messageService: MessageService) {
+    init(
+        ticket: Ticket,
+        ticketService: TicketService,
+        messageService: MessageService,
+        attachmentLoader: AttachmentLoader = AttachmentLoader()
+    ) {
         self.ticket = ticket
         self.ticketService = ticketService
         self.messageService = messageService
+        self.attachmentLoader = attachmentLoader
 
         // チケットにメッセージが含まれている場合は初期表示
         if let ticketMessages = ticket.messages {
@@ -178,14 +198,19 @@ final class TicketDetailViewModel: ObservableObject {
 
     func sendMessage() async {
         let body = newMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty, !isSending else { return }
+        guard !body.isEmpty, !isSending, !imageDraft.isLoading else { return }
 
         isSending = true
 
         do {
-            let message = try await messageService.postMessage(ticketId: ticket.id, body: body)
+            let message = try await messageService.postMessage(
+                ticketId: ticket.id,
+                body: body,
+                images: imageDraft.images
+            )
             messages.append(message)
             newMessageText = ""
+            imageDraft = ImageDraft()
         } catch let asqioError as AsqioError {
             error = asqioError
             showError = true
@@ -195,6 +220,39 @@ final class TicketDetailViewModel: ObservableObject {
         }
 
         isSending = false
+    }
+
+    /// 添付画像のデータを返す。URL の期限が切れていたら、メッセージを取り直して 1 回だけやり直す
+    func imageData(for attachment: Attachment) async throws -> Data {
+        do {
+            return try await attachmentLoader.data(for: refreshedAttachments[attachment.id] ?? attachment)
+        } catch AsqioError.invalidResponse {
+            await refreshAttachments()
+            guard let refreshed = refreshedAttachments[attachment.id] else { throw AsqioError.invalidResponse }
+            return try await attachmentLoader.data(for: refreshed)
+        }
+    }
+
+    /// 読み込み済みのページの添付を取り直す。画像がいくつも並んでいても、同時に取り直すのは 1 回だけにする
+    private func refreshAttachments() async {
+        if let refreshTask { return await refreshTask.value }
+
+        let task = Task {
+            for page in 1...currentPage {
+                guard let result = try? await messageService.listMessages(
+                    ticketId: ticket.id,
+                    page: page,
+                    perPage: perPage
+                ) else { return }
+
+                for attachment in result.messages.flatMap(\.attachments) {
+                    refreshedAttachments[attachment.id] = attachment
+                }
+            }
+        }
+        refreshTask = task
+        await task.value
+        refreshTask = nil
     }
 
     func markAsRead() async {

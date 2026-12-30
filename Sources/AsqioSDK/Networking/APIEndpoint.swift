@@ -12,7 +12,7 @@ enum HTTPMethod: String {
 enum APIEndpoint {
     // MARK: - Tickets
     case listTickets(page: Int, perPage: Int)
-    case createTicket(message: String, title: String?, topicId: String?, context: [String: String]?, deviceInfo: DeviceInfo)
+    case createTicket(message: String, title: String?, topicId: String?, context: [String: String]?, deviceInfo: DeviceInfo, images: [OutgoingImage] = [])
     case getTicket(id: String)
     case markAsRead(ticketId: String)
     case unreadCount
@@ -22,7 +22,7 @@ enum APIEndpoint {
 
     // MARK: - Messages
     case listMessages(ticketId: String, page: Int, perPage: Int)
-    case postMessage(ticketId: String, body: String)
+    case postMessage(ticketId: String, body: String, images: [OutgoingImage] = [])
 
     // MARK: - Devices
     case registerDevice(pushToken: String, tokenType: TokenType, deviceInfo: DeviceInfo)
@@ -44,7 +44,7 @@ enum APIEndpoint {
             return "/api/v1/unread_count"
         case .listMessages(let ticketId, _, _):
             return "/api/v1/tickets/\(ticketId)/messages"
-        case .postMessage(let ticketId, _):
+        case .postMessage(let ticketId, _, _):
             return "/api/v1/tickets/\(ticketId)/messages"
         case .registerDevice:
             return "/api/v1/devices"
@@ -87,10 +87,44 @@ enum APIEndpoint {
         }
     }
 
+    /// 画像を付けるときのリクエストボディ。画像がなければ nil で、`body` を JSON で送る
+    var multipartBody: MultipartFormData? {
+        switch self {
+        case .createTicket(let message, let title, let topicId, let context, let deviceInfo, let images):
+            guard !images.isEmpty else { return nil }
+
+            var form = MultipartFormData()
+            for (name, value) in deviceInfo.toDictionary() {
+                form.append(value, name: name)
+            }
+            if let title = title {
+                form.append(title, name: "title")
+            }
+            if let topicId = topicId {
+                form.append(topicId, name: "topic_id")
+            }
+            for (key, value) in context ?? [:] {
+                form.append(value, name: "context[\(key)]")
+            }
+            form.append(message: message, images: images)
+            return form
+
+        case .postMessage(_, let messageBody, let images):
+            guard !images.isEmpty else { return nil }
+
+            var form = MultipartFormData()
+            form.append(message: messageBody, images: images)
+            return form
+
+        default:
+            return nil
+        }
+    }
+
     /// リクエストボディ
     var body: [String: Any]? {
         switch self {
-        case .createTicket(let message, let title, let topicId, let context, let deviceInfo):
+        case .createTicket(let message, let title, let topicId, let context, let deviceInfo, _):
             var body: [String: Any] = [
                 "message": message
             ]
@@ -106,7 +140,7 @@ enum APIEndpoint {
             }
             return body
 
-        case .postMessage(_, let messageBody):
+        case .postMessage(_, let messageBody, _):
             return [
                 "message": [
                     "body": messageBody
@@ -131,6 +165,20 @@ enum APIEndpoint {
 
         default:
             return nil
+        }
+    }
+}
+
+private extension MultipartFormData {
+    mutating func append(message: String, images: [OutgoingImage]) {
+        append(message, name: "message[body]")
+        for (index, image) in images.enumerated() {
+            append(
+                image.data,
+                name: "message[attachments][]",
+                filename: "image-\(index + 1).jpg",
+                contentType: OutgoingImage.contentType
+            )
         }
     }
 }

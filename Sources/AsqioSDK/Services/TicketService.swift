@@ -41,8 +41,33 @@ public actor TicketService {
         context: [String: String]? = nil,
         deviceInfo: DeviceInfo = .current()
     ) async throws -> Ticket {
+        return try await createTicket(
+            message: message,
+            title: title,
+            topicId: topicId,
+            context: context,
+            deviceInfo: deviceInfo,
+            images: []
+        )
+    }
+
+    func createTicket(
+        message: String,
+        title: String?,
+        topicId: String?,
+        context: [String: String]?,
+        deviceInfo: DeviceInfo = .current(),
+        images: [OutgoingImage]
+    ) async throws -> Ticket {
         return try await client.request(
-            .createTicket(message: message, title: title, topicId: topicId, context: context, deviceInfo: deviceInfo)
+            .createTicket(
+                message: message,
+                title: title,
+                topicId: topicId,
+                context: context,
+                deviceInfo: deviceInfo,
+                images: images
+            )
         )
     }
 

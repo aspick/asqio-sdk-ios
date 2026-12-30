@@ -3,6 +3,8 @@ import SwiftUI
 /// メッセージバブル
 struct MessageBubbleView: View {
     let message: Message
+    let loadImage: (Attachment) async throws -> Data
+    let onSelectImage: (Attachment) -> Void
 
     private var isFromUser: Bool {
         message.senderType == .user
@@ -30,6 +32,15 @@ struct MessageBubbleView: View {
                     .foregroundColor(isFromUser ? .white : .primary)
                     .cornerRadius(16)
 
+                if !message.attachments.isEmpty {
+                    AttachmentGrid(
+                        attachments: message.attachments,
+                        alignment: isFromUser ? .trailing : .leading,
+                        load: loadImage,
+                        onSelect: onSelectImage
+                    )
+                }
+
                 Text(message.createdAt, style: .time)
                     .font(.caption2)
                     .foregroundColor(.secondary)
@@ -52,7 +63,9 @@ struct MessageBubbleView: View {
                 senderId: "user1",
                 body: "こんにちは。アプリの使い方について質問があります。",
                 createdAt: Date()
-            )
+            ),
+            loadImage: { _ in Data() },
+            onSelectImage: { _ in }
         )
 
         MessageBubbleView(
@@ -62,7 +75,9 @@ struct MessageBubbleView: View {
                 senderId: "op1",
                 body: "お問い合わせありがとうございます。どのような点でお困りでしょうか？",
                 createdAt: Date()
-            )
+            ),
+            loadImage: { _ in Data() },
+            onSelectImage: { _ in }
         )
     }
 }

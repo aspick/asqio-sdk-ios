@@ -9,7 +9,7 @@ asqio-sdk-ios は iOS/macOS 向けのカスタマーサポート SDK です。�
 - **パッケージ名**: AsqioSDK
 - **対応プラットフォーム**: iOS 16.0+, macOS 13.0+
 - **Swift バージョン**: 5.9+
-- **外部依存**: なし（Foundation + SwiftUI のみ）
+- **外部依存**: なし（Apple の標準フレームワークのみ）
 
 ## Build & Test Commands
 
@@ -85,6 +85,8 @@ let count = try await AsqioSupport.shared.getUnreadCount()
 | `Sources/AsqioSDK/Networking/APIClient.swift` | HTTP クライアント（actor） |
 | `Sources/AsqioSDK/Networking/APIEndpoint.swift` | API エンドポイント定義 |
 | `Sources/AsqioSDK/Services/*.swift` | ビジネスロジック層 |
+| `Sources/AsqioSDK/Images/OutgoingImage.swift` | 送る画像の縮小と JPEG への変換（位置情報などを落とす） |
+| `Sources/AsqioSDK/Images/AttachmentLoader.swift` | 添付画像の読み込み（URL は 15 分で切れる） |
 | `Sources/AsqioSDK/Views/TicketListView.swift` | チケット一覧画面（メイン UI） |
 
 ## Conventions
