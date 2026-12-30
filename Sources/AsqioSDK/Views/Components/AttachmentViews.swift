@@ -55,7 +55,9 @@ private struct AttachmentThumbnail: View {
             .accessibilityLabel("添付画像を拡大")
         }
         .aspectRatio(size.width / size.height, contentMode: .fit)
-        .frame(maxWidth: size.width, maxHeight: size.height)
+        .frame(maxWidth: size.width)
+        // 高さは、並んでいる画像に合わせず、縦横の比だけで決める
+        .fixedSize(horizontal: false, vertical: true)
         .background(Color.gray.opacity(0.15))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.gray.opacity(0.3), lineWidth: 0.5))
