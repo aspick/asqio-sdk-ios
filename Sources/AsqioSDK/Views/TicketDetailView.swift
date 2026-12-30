@@ -46,6 +46,7 @@ public struct TicketDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .guardsDraft(viewModel.hasDraft, isSending: viewModel.isSending)
         .task {
             await viewModel.loadMessages()
             await viewModel.markAsRead()
@@ -110,6 +111,11 @@ final class TicketDetailViewModel: ObservableObject {
     private let messageService: MessageService
     private var currentPage = 1
     private let perPage = 50
+
+    /// 返信欄に、書きかけの文があるか
+    var hasDraft: Bool {
+        !newMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     init(ticket: Ticket, ticketService: TicketService, messageService: MessageService) {
         self.ticket = ticket

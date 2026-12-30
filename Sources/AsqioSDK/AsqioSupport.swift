@@ -143,31 +143,37 @@ public final class AsqioSupport: @unchecked Sendable {
     // MARK: - Views
 
     /// チケット一覧画面を取得
-    /// - Parameter context: 新規チケット作成時に付与するコンテキスト
+    /// - Parameters:
+    ///   - context: 新規チケット作成時に付与するコンテキスト
+    ///   - showsCloseButton: 左上に閉じるボタンを出すか。シートなど、閉じられる形で表示するときに true にする
     /// - Returns: チケット一覧の SwiftUI View
     @MainActor
-    public func ticketListView(context: [String: String]? = nil) -> some View {
+    public func ticketListView(context: [String: String]? = nil, showsCloseButton: Bool = false) -> some View {
         guard let ticketService = try? ticketService,
               let messageService = try? messageService else {
             return AnyView(
-                VStack(spacing: 16) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 48))
-                        .foregroundColor(.orange)
-                    Text("SDK が初期化されていません")
-                        .font(.headline)
-                    Text("AsqioSupport.configure() を呼び出してください")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                NavigationStack {
+                    VStack(spacing: 16) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.system(size: 48))
+                            .foregroundColor(.orange)
+                        Text("SDK が初期化されていません")
+                            .font(.headline)
+                        Text("AsqioSupport.configure() を呼び出してください")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding()
+                    .closeButton(isShown: showsCloseButton)
                 }
-                .padding()
             )
         }
 
         let view = TicketListView(
             ticketService: ticketService,
             messageService: messageService,
-            context: context
+            context: context,
+            showsCloseButton: showsCloseButton
         )
 
         return AnyView(view)
