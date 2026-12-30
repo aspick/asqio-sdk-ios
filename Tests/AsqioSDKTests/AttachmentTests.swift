@@ -230,18 +230,20 @@ final class AttachmentTests: XCTestCase {
         XCTAssertEqual(StubServer.requests.count, requestCount)
     }
 
-    func testKeepsTextTypedWhileSending() async throws {
-        var viewModel: TicketDetailViewModel!
-        viewModel = detailViewModel(client: client { _ in
-            DispatchQueue.main.sync { viewModel.newMessageText = "次の返信" }
-            return .init(status: 201, body: Data(Self.messageJSON(attachments: "").utf8))
-        })
-        viewModel.newMessageText = "返信"
+    func testKeepsOnlyTheTextTypedWhileSending() async throws {
+        for (typed, expected) in [("返信", ""), ("返信\n", ""), ("返信 追加です", "追加です"), ("次の返信", "次の返信")] {
+            var viewModel: TicketDetailViewModel!
+            viewModel = detailViewModel(client: client { _ in
+                DispatchQueue.main.sync { viewModel.newMessageText = typed }
+                return .init(status: 201, body: Data(Self.messageJSON(attachments: "").utf8))
+            })
+            viewModel.newMessageText = "返信"
 
-        await viewModel.sendMessage()
+            await viewModel.sendMessage()
 
-        XCTAssertEqual(viewModel.messages.count, 1)
-        XCTAssertEqual(viewModel.newMessageText, "次の返信")
+            XCTAssertEqual(viewModel.messages.count, 1)
+            XCTAssertEqual(viewModel.newMessageText, expected)
+        }
     }
 
     func testNewTicketCountsImagesAsDraftAndWaitsForLoading() {

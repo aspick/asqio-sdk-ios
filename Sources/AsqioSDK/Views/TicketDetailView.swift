@@ -221,9 +221,9 @@ final class TicketDetailViewModel: ObservableObject {
                 }
             }
             messages.append(message)
-            // 画像の送信には時間がかかる。待つ間に書き足した文は消さない
-            if newMessageText == text {
-                newMessageText = ""
+            // 画像の送信には時間がかかる。待つ間に書き足した文は残し、送った文だけを消す
+            if newMessageText.hasPrefix(text) {
+                newMessageText = String(newMessageText.dropFirst(text.count).drop(while: \.isWhitespace))
             }
             imageDraft = ImageDraft()
         } catch let asqioError as AsqioError {
