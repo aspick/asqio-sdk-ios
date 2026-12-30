@@ -85,6 +85,7 @@ public struct NewTicketView: View {
                 }
             }
         }
+        .guardsDraft(viewModel.hasDraft, isSending: viewModel.isSubmitting)
         .disabled(viewModel.isSubmitting)
         .overlay {
             if viewModel.isSubmitting {
@@ -145,6 +146,11 @@ final class NewTicketViewModel: ObservableObject {
 
     var canSubmit: Bool {
         !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSubmitting
+    }
+
+    /// 件名か本文に、書きかけの文があるか
+    var hasDraft: Bool {
+        !(title + message).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     init(ticketService: TicketService) {

@@ -56,6 +56,14 @@ NavigationStack {
 AsqioSupport.shared.ticketListView(context: ["source": "settings"])
 ```
 
+シートで表示するときは、`showsCloseButton` で左上に閉じるボタンを出せます。
+
+```swift
+.sheet(isPresented: $showsSupport) {
+    AsqioSupport.shared.ticketListView(showsCloseButton: true)
+}
+```
+
 ### 3. プッシュ通知の登録
 
 APNs デバイストークンを登録して、プッシュ通知を受け取れるようにします。
