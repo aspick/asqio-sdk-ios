@@ -205,13 +205,13 @@ final class TicketDetailViewModel: ObservableObject {
     func sendMessage() async {
         guard canSend else { return }
 
-        let body = newMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = newMessageText
         isSending = true
 
         do {
             let message = try await messageService.postMessage(
                 ticketId: ticket.id,
-                body: body,
+                body: text.trimmingCharacters(in: .whitespacesAndNewlines),
                 images: imageDraft.images
             )
             // 送ったばかりの画像を、ダウンロードし直さない
@@ -221,7 +221,10 @@ final class TicketDetailViewModel: ObservableObject {
                 }
             }
             messages.append(message)
-            newMessageText = ""
+            // 画像の送信には時間がかかる。待つ間に書き足した文は消さない
+            if newMessageText == text {
+                newMessageText = ""
+            }
             imageDraft = ImageDraft()
         } catch let asqioError as AsqioError {
             error = asqioError

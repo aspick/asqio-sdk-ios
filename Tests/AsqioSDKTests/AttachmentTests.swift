@@ -230,6 +230,20 @@ final class AttachmentTests: XCTestCase {
         XCTAssertEqual(StubServer.requests.count, requestCount)
     }
 
+    func testKeepsTextTypedWhileSending() async throws {
+        var viewModel: TicketDetailViewModel!
+        viewModel = detailViewModel(client: client { _ in
+            DispatchQueue.main.sync { viewModel.newMessageText = "次の返信" }
+            return .init(status: 201, body: Data(Self.messageJSON(attachments: "").utf8))
+        })
+        viewModel.newMessageText = "返信"
+
+        await viewModel.sendMessage()
+
+        XCTAssertEqual(viewModel.messages.count, 1)
+        XCTAssertEqual(viewModel.newMessageText, "次の返信")
+    }
+
     func testNewTicketCountsImagesAsDraftAndWaitsForLoading() {
         let viewModel = NewTicketViewModel(ticketService: TicketService(client: client { _ in .init() }))
         viewModel.imageDraft.append(image)
