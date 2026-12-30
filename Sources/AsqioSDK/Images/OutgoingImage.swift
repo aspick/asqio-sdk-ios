@@ -54,14 +54,28 @@ struct OutgoingImage: Identifiable, Sendable {
 /// 送る前の、選んだ画像
 struct ImageDraft {
     private(set) var images: [OutgoingImage] = []
-    var isLoading = false
+    private var loadingId: UUID?
 
+    var isLoading: Bool { loadingId != nil }
     var isEmpty: Bool { images.isEmpty && !isLoading }
     var remainingCount: Int { OutgoingImage.maxCount - images.count }
 
     mutating func append(_ image: OutgoingImage) {
         guard remainingCount > 0 else { return }
         images.append(image)
+    }
+
+    /// 読み込みを始める。戻り値は、途中で取りやめられていないかを `isLoading(_:)` で確かめるのに使う
+    mutating func startLoading() -> UUID {
+        let id = UUID()
+        loadingId = id
+        return id
+    }
+
+    func isLoading(_ id: UUID) -> Bool { loadingId == id }
+
+    mutating func stopLoading() {
+        loadingId = nil
     }
 
     mutating func remove(_ image: OutgoingImage) {

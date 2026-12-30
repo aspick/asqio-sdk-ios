@@ -35,15 +35,19 @@ struct ImagePickerButton<Label: View>: View {
     }
 
     private func load(_ items: [PhotosPickerItem]) async {
-        draft.isLoading = true
+        let id = draft.startLoading()
         for item in items {
-            if let image = await OutgoingImage(item: item) {
+            let image = await OutgoingImage(item: item)
+            // iCloud からの読み込みは長くかかることがある。待つ間に取りやめたら、何も足さない
+            guard draft.isLoading(id) else { return }
+
+            if let image {
                 draft.append(image)
             } else {
                 showsError = true
             }
         }
-        draft.isLoading = false
+        draft.stopLoading()
     }
 }
 
@@ -71,7 +75,7 @@ struct ImageDraftStrip: View {
                         .frame(width: size, height: size)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .overlay(alignment: .topTrailing) {
-                            removeButton(for: image)
+                            removeButton("画像を外す") { draft.remove(image) }
                         }
                 }
 
@@ -80,6 +84,9 @@ struct ImageDraftStrip: View {
                         .frame(width: size, height: size)
                         .background(Color.gray.opacity(0.15))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(alignment: .topTrailing) {
+                            removeButton("画像の読み込みをやめる") { draft.stopLoading() }
+                        }
                 }
             }
             // 角からはみ出す「外す」ボタンが切れないようにする
@@ -88,10 +95,8 @@ struct ImageDraftStrip: View {
         }
     }
 
-    private func removeButton(for image: OutgoingImage) -> some View {
-        Button {
-            draft.remove(image)
-        } label: {
+    private func removeButton(_ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             Image(systemName: "xmark.circle.fill")
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(.white, .black.opacity(0.7))
@@ -102,6 +107,6 @@ struct ImageDraftStrip: View {
         // Form の行の中では、これがないと行のどこを押しても反応する
         .buttonStyle(.borderless)
         .offset(x: 12, y: -12)
-        .accessibilityLabel("画像を外す")
+        .accessibilityLabel(label)
     }
 }

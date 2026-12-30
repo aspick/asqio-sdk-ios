@@ -6,13 +6,17 @@ final class AttachmentTests: XCTestCase {
 
     private let image = OutgoingImage(source: TestImages.make(width: 30, height: 20))!
 
-    private func client(handler: @escaping (URLRequest) -> StubServer.Response) -> APIClient {
+    private func client(session: URLSession) -> APIClient {
         APIClient(
             baseURL: AsqioConfiguration.defaultBaseURL,
             tenantKey: "test-tenant",
             jwtProvider: { "test-jwt-token" },
-            session: StubServer.session(handler: handler)
+            session: session
         )
+    }
+
+    private func client(handler: @escaping (URLRequest) -> StubServer.Response) -> APIClient {
+        client(session: StubServer.session(handler: handler))
     }
 
     private func detailViewModel(client: APIClient, storage: URLSession = .shared) -> TicketDetailViewModel {
@@ -32,10 +36,10 @@ final class AttachmentTests: XCTestCase {
         )
     }
 
-    private nonisolated static func messageJSON(attachments: String) -> String {
+    private nonisolated static func messageJSON(id: String = "msg-1", attachments: String) -> String {
         """
         {
-            "id": "msg-1", "sender_type": "operator", "sender_id": "op-1", "body": "画像です",
+            "id": "\(id)", "sender_type": "operator", "sender_id": "op-1", "body": "画像です",
             "attachments": [\(attachments)], "created_at": "2024-01-15T11:00:00Z"
         }
         """
@@ -50,10 +54,10 @@ final class AttachmentTests: XCTestCase {
         """
     }
 
-    private nonisolated static func message(attachments: String) throws -> Message {
+    private nonisolated static func message(id: String = "msg-1", attachments: String) throws -> Message {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(Message.self, from: Data(messageJSON(attachments: attachments).utf8))
+        return try decoder.decode(Message.self, from: Data(messageJSON(id: id, attachments: attachments).utf8))
     }
 
     // MARK: - 受け取る
@@ -97,13 +101,7 @@ final class AttachmentTests: XCTestCase {
             """
             return .init(body: Data(list.utf8))
         }
-        let client = APIClient(
-            baseURL: AsqioConfiguration.defaultBaseURL,
-            tenantKey: "test-tenant",
-            jwtProvider: { "test-jwt-token" },
-            session: session
-        )
-        let viewModel = detailViewModel(client: client, storage: session)
+        let viewModel = detailViewModel(client: client(session: session), storage: session)
         let expired = try Self.message(attachments: attachments("expired")).attachments
 
         async let first = viewModel.imageData(for: expired[0])
@@ -114,6 +112,45 @@ final class AttachmentTests: XCTestCase {
         XCTAssertEqual(StubServer.requests.filter { $0.url!.path.hasSuffix("/messages") }.count, 1)
     }
 
+    /// 新しいメッセージが届くと、古いメッセージは次のページへずれる
+    func testFetchesPagesUntilTheOldestLoadedMessageWhenURLsHaveExpired() async throws {
+        let session = StubServer.session { request in
+            if request.url!.host == "storage.example.com" {
+                return request.url!.query == "fresh" ? .init(body: Data("image".utf8)) : .init(status: 403)
+            }
+            let isFirstPage = request.url!.query!.contains("page=1&")
+            let message = isFirstPage
+                ? Self.messageJSON(id: "new", attachments: "")
+                : Self.messageJSON(id: "old", attachments: Self.attachmentJSON(id: "a", query: "fresh"))
+            let list = """
+            {"messages": [\(message)],
+             "meta": {"current_page": \(isFirstPage ? 1 : 2), "total_pages": 3, "total_count": 3, "per_page": 1}}
+            """
+            return .init(body: Data(list.utf8))
+        }
+        let viewModel = detailViewModel(client: client(session: session), storage: session)
+        let old = try Self.message(id: "old", attachments: Self.attachmentJSON(id: "a", query: "expired"))
+        viewModel.messages = [old]
+
+        let image = try await viewModel.imageData(for: old.attachments[0])
+
+        XCTAssertEqual(image, Data("image".utf8))
+        XCTAssertEqual(StubServer.requests.filter { $0.url!.path.hasSuffix("/messages") }.count, 2)
+    }
+
+    func testDoesNotFetchMessagesAgainWhenTheStorageIsDown() async throws {
+        let session = StubServer.session { _ in .init(status: 503) }
+        let viewModel = detailViewModel(client: client(session: session), storage: session)
+        let attachment = try Self.message(attachments: Self.attachmentJSON(id: "a", query: "sig=1")).attachments[0]
+
+        do {
+            _ = try await viewModel.imageData(for: attachment)
+            XCTFail("エラーになるはず")
+        } catch {}
+
+        XCTAssertEqual(StubServer.requests.count, 1)
+    }
+
     // MARK: - 送る
 
     func testSendsImagesAsMultipart() throws {
@@ -121,21 +158,19 @@ final class AttachmentTests: XCTestCase {
             message: "本文",
             title: "件名",
             topicId: "topic-1",
-            context: ["screen \"A\"": "設定"],
+            context: ["items[0] \"A\"": "設定"],
             deviceInfo: .current(appVersion: "1.2.3"),
             images: [image, image]
         )
 
         let form = try XCTUnwrap(endpoint.multipartBody)
         let boundary = try XCTUnwrap(form.contentType.components(separatedBy: "boundary=").last)
-        // 画像のバイト列を含むので、1 バイトを 1 文字として読む
         let text = String(decoding: form.data, as: UTF8.self)
-        let latin1 = try XCTUnwrap(String(data: form.data, encoding: .isoLatin1))
 
         XCTAssertTrue(text.contains("name=\"message[body]\"\r\n\r\n本文\r\n--\(boundary)\r\n"))
         XCTAssertTrue(text.contains("name=\"title\"\r\n\r\n件名\r\n"))
         XCTAssertTrue(text.contains("name=\"topic_id\"\r\n\r\ntopic-1\r\n"))
-        XCTAssertTrue(text.contains("name=\"context[screen %22A%22]\"\r\n\r\n設定\r\n"))
+        XCTAssertTrue(text.contains(#"name="context""# + "\r\n\r\n" + #"{"items[0] \"A\"":"設定"}"# + "\r\n"))
         XCTAssertTrue(text.contains("name=\"app_version\"\r\n\r\n1.2.3\r\n"))
         for name in ["image-1.jpg", "image-2.jpg"] {
             XCTAssertTrue(text.contains(
@@ -143,7 +178,7 @@ final class AttachmentTests: XCTestCase {
             ))
         }
         XCTAssertNotNil(form.data.range(of: image.data))
-        XCTAssertTrue(latin1.hasSuffix("\r\n--\(boundary)--\r\n"))
+        XCTAssertTrue(text.hasSuffix("\r\n--\(boundary)--\r\n"))
     }
 
     /// 画像がなければ、画像の添付に対応していないサーバーにも通る、これまでの形で送る
@@ -166,7 +201,7 @@ final class AttachmentTests: XCTestCase {
         var succeeds = false
         let viewModel = detailViewModel(client: client { _ in
             succeeds
-                ? .init(status: 201, body: Data(Self.messageJSON(attachments: "").utf8))
+                ? .init(status: 201, body: Data(Self.messageJSON(attachments: Self.attachmentJSON(id: "a", query: "sig=1")).utf8))
                 : .init(status: 403, body: Data(#"{"error": "disabled", "code": "ATTACHMENTS_DISABLED"}"#.utf8))
         })
         viewModel.imageDraft.append(image)
@@ -186,7 +221,13 @@ final class AttachmentTests: XCTestCase {
         await viewModel.sendMessage()
         XCTAssertFalse(viewModel.hasDraft)
         XCTAssertEqual(viewModel.messages.count, 1)
-        XCTAssertEqual(StubServer.requests.last?.httpBody?.range(of: image.data) != nil, true)
+        XCTAssertNotNil(StubServer.requests.last?.httpBody?.range(of: image.data))
+
+        // 送ったばかりの画像は、ダウンロードせずに表示する
+        let requestCount = StubServer.requests.count
+        let sent = try await viewModel.imageData(for: viewModel.messages[0].attachments[0])
+        XCTAssertEqual(sent, image.data)
+        XCTAssertEqual(StubServer.requests.count, requestCount)
     }
 
     func testNewTicketCountsImagesAsDraftAndWaitsForLoading() {
@@ -198,7 +239,13 @@ final class AttachmentTests: XCTestCase {
         viewModel.message = "本文"
         XCTAssertTrue(viewModel.canSubmit)
 
-        viewModel.imageDraft.isLoading = true
+        let loading = viewModel.imageDraft.startLoading()
+        XCTAssertTrue(viewModel.imageDraft.isLoading(loading))
         XCTAssertFalse(viewModel.canSubmit)
+
+        // 読み込みを取りやめたら、すぐ送れる。取りやめた読み込みがあとで終わっても、画像は足さない
+        viewModel.imageDraft.stopLoading()
+        XCTAssertFalse(viewModel.imageDraft.isLoading(loading))
+        XCTAssertTrue(viewModel.canSubmit)
     }
 }

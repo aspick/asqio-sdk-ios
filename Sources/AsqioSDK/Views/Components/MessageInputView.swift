@@ -8,6 +8,7 @@ struct MessageInputView: View {
     let placeholder: String
     let onSend: () -> Void
     let isSending: Bool
+    let canSend: Bool
 
     @FocusState private var isFocused: Bool
 
@@ -32,19 +33,15 @@ struct MessageInputView: View {
         imageDraft: Binding<ImageDraft>? = nil,
         placeholder: String = "メッセージを入力",
         isSending: Bool = false,
+        canSend: Bool,
         onSend: @escaping () -> Void
     ) {
         self._text = text
         self.imageDraft = imageDraft
         self.placeholder = placeholder
         self.isSending = isSending
+        self.canSend = canSend
         self.onSend = onSend
-    }
-
-    private var canSend: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !isSending
-            && imageDraft?.wrappedValue.isLoading != true
     }
 
     var body: some View {
@@ -98,8 +95,8 @@ struct MessageInputView: View {
 #Preview {
     VStack {
         Spacer()
-        MessageInputView(text: .constant(""), isSending: false, onSend: {})
-        MessageInputView(text: .constant("テストメッセージ"), isSending: false, onSend: {})
-        MessageInputView(text: .constant("送信中..."), isSending: true, onSend: {})
+        MessageInputView(text: .constant(""), canSend: false, onSend: {})
+        MessageInputView(text: .constant("テストメッセージ"), canSend: true, onSend: {})
+        MessageInputView(text: .constant("送信中..."), isSending: true, canSend: false, onSend: {})
     }
 }

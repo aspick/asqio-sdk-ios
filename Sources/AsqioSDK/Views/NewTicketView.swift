@@ -73,7 +73,7 @@ public struct NewTicketView: View {
                             Label("画像を追加", systemImage: "photo.on.rectangle")
                         }
                     } footer: {
-                        Text("スクリーンショットなどを 4 枚まで送れます")
+                        Text("スクリーンショットなどを \(OutgoingImage.maxCount) 枚まで送れます")
                     }
                 }
             }

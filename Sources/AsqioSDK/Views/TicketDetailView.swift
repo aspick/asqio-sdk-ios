@@ -41,7 +41,8 @@ public struct TicketDetailView: View {
             MessageInputView(
                 text: $viewModel.newMessageText,
                 imageDraft: allowsImageAttachments ? $viewModel.imageDraft : nil,
-                isSending: viewModel.isSending
+                isSending: viewModel.isSending,
+                canSend: viewModel.canSend
             ) {
                 Task {
                     await viewModel.sendMessage()
@@ -131,6 +132,11 @@ final class TicketDetailViewModel: ObservableObject {
         !newMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !imageDraft.isEmpty
     }
 
+    /// 送れる状態か
+    var canSend: Bool {
+        !newMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSending && !imageDraft.isLoading
+    }
+
     init(
         ticket: Ticket,
         ticketService: TicketService,
@@ -197,9 +203,9 @@ final class TicketDetailViewModel: ObservableObject {
     }
 
     func sendMessage() async {
-        let body = newMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty, !isSending, !imageDraft.isLoading else { return }
+        guard canSend else { return }
 
+        let body = newMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
         isSending = true
 
         do {
@@ -208,6 +214,12 @@ final class TicketDetailViewModel: ObservableObject {
                 body: body,
                 images: imageDraft.images
             )
+            // 送ったばかりの画像を、ダウンロードし直さない
+            if message.attachments.count == imageDraft.images.count {
+                for (attachment, image) in zip(message.attachments, imageDraft.images) {
+                    await attachmentLoader.store(image.data, for: attachment)
+                }
+            }
             messages.append(message)
             newMessageText = ""
             imageDraft = ImageDraft()
@@ -224,30 +236,36 @@ final class TicketDetailViewModel: ObservableObject {
 
     /// 添付画像のデータを返す。URL の期限が切れていたら、メッセージを取り直して 1 回だけやり直す
     func imageData(for attachment: Attachment) async throws -> Data {
+        let known = refreshedAttachments[attachment.id] ?? attachment
         do {
-            return try await attachmentLoader.data(for: refreshedAttachments[attachment.id] ?? attachment)
-        } catch AsqioError.invalidResponse {
-            await refreshAttachments()
-            guard let refreshed = refreshedAttachments[attachment.id] else { throw AsqioError.invalidResponse }
-            return try await attachmentLoader.data(for: refreshed)
+            return try await attachmentLoader.data(for: known)
+        } catch is AttachmentLoader.URLExpired {
+            // 待っている間に、ほかの画像のために取り直していたら、それを使う
+            if refreshedAttachments[attachment.id]?.url ?? known.url == known.url {
+                await refreshAttachments()
+            }
+            return try await attachmentLoader.data(for: refreshedAttachments[attachment.id] ?? known)
         }
     }
 
-    /// 読み込み済みのページの添付を取り直す。画像がいくつも並んでいても、同時に取り直すのは 1 回だけにする
+    /// 読み込み済みのメッセージの添付を取り直す。画像がいくつも並んでいても、同時に取り直すのは 1 回だけにする
     private func refreshAttachments() async {
         if let refreshTask { return await refreshTask.value }
 
         let task = Task {
-            for page in 1...currentPage {
-                guard let result = try? await messageService.listMessages(
-                    ticketId: ticket.id,
-                    page: page,
-                    perPage: perPage
-                ) else { return }
-
+            // あとから届いたメッセージの分だけページがずれるので、いちばん古いメッセージが出てくるまで取り直す
+            let oldestId = messages.first?.id
+            var page = 1
+            while let result = try? await messageService.listMessages(
+                ticketId: ticket.id,
+                page: page,
+                perPage: perPage
+            ) {
                 for attachment in result.messages.flatMap(\.attachments) {
                     refreshedAttachments[attachment.id] = attachment
                 }
+                if page >= result.meta.totalPages || result.messages.contains(where: { $0.id == oldestId }) { return }
+                page += 1
             }
         }
         refreshTask = task

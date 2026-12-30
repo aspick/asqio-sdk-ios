@@ -31,7 +31,8 @@ private struct AttachmentThumbnail: View {
     let load: (Attachment) async throws -> Data
     let onSelect: () -> Void
 
-    /// 画像の全体が見える大きさ。読み込む前から場所を取り、あとで一覧がずれないようにする
+    /// 画像の全体が見える大きさ。読み込む前から場所を取り、あとで一覧がずれないようにする。
+    /// 画面の幅に 2 枚が収まらないときは、縦横の比を保って縮む
     private var size: CGSize {
         let width = CGFloat(max(attachment.width, 1)), height = CGFloat(max(attachment.height, 1))
         let scale = min(130 / width, 200 / height)
@@ -42,16 +43,19 @@ private struct AttachmentThumbnail: View {
     var body: some View {
         AttachmentImage(attachment: attachment, maxPixelSize: 600, load: load) { image in
             Button(action: onSelect) {
-                Image(decorative: image, scale: 1)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: size.width, height: size.height)
+                Color.clear
+                    .overlay {
+                        Image(decorative: image, scale: 1)
+                            .resizable()
+                            .scaledToFill()
+                    }
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("添付画像を拡大")
         }
-        .frame(width: size.width, height: size.height)
+        .aspectRatio(size.width / size.height, contentMode: .fit)
+        .frame(maxWidth: size.width, maxHeight: size.height)
         .background(Color.gray.opacity(0.15))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.gray.opacity(0.3), lineWidth: 0.5))
@@ -125,8 +129,6 @@ private struct AttachmentViewer: View {
     let attachment: Attachment
     let load: (Attachment) async throws -> Data
 
-    @Environment(\.dismiss) private var dismiss
-
     var body: some View {
         NavigationStack {
             AttachmentImage(attachment: attachment, maxPixelSize: 3_000, load: load) { image in
@@ -142,13 +144,7 @@ private struct AttachmentViewer: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.black.ignoresSafeArea())
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") {
-                        dismiss()
-                    }
-                }
-            }
+            .closeButton(isShown: true)
             #if os(iOS)
             .toolbarColorScheme(.dark, for: .navigationBar)
             #endif
