@@ -5,6 +5,7 @@ public struct TicketListView: View {
     @StateObject private var viewModel: TicketListViewModel
     private let context: [String: String]?
     private let showsCloseButton: Bool
+    private let allowsImageAttachments: Bool
     private let onTicketSelected: ((Ticket) -> Void)?
 
     /// チケット一覧画面を作成
@@ -13,17 +14,20 @@ public struct TicketListView: View {
     ///   - messageService: メッセージサービス
     ///   - context: 新規チケット作成時に付与するコンテキスト
     ///   - showsCloseButton: 左上に閉じるボタンを出すか。シートなど、閉じられる形で表示するときに true にする
+    ///   - allowsImageAttachments: 画像を付けて送れるようにするか。テナントで画像の添付が有効なときに true にする
     ///   - onTicketSelected: チケット選択時のコールバック（nil の場合は内部遷移）
     public init(
         ticketService: TicketService,
         messageService: MessageService,
         context: [String: String]? = nil,
         showsCloseButton: Bool = false,
+        allowsImageAttachments: Bool = false,
         onTicketSelected: ((Ticket) -> Void)? = nil
     ) {
         self._viewModel = StateObject(wrappedValue: TicketListViewModel(ticketService: ticketService, messageService: messageService))
         self.context = context
         self.showsCloseButton = showsCloseButton
+        self.allowsImageAttachments = allowsImageAttachments
         self.onTicketSelected = onTicketSelected
     }
 
@@ -66,7 +70,8 @@ public struct TicketListView: View {
         NavigationLink {
             NewTicketView(
                 ticketService: viewModel.ticketService,
-                context: context
+                context: context,
+                allowsImageAttachments: allowsImageAttachments
             ) { newTicket in
                 viewModel.addTicket(newTicket)
             }
@@ -82,7 +87,8 @@ public struct TicketListView: View {
                     TicketDetailView(
                         ticket: ticket,
                         ticketService: viewModel.ticketService,
-                        messageService: viewModel.messageService
+                        messageService: viewModel.messageService,
+                        allowsImageAttachments: allowsImageAttachments
                     ) {
                         viewModel.markAsRead(ticketId: ticket.id)
                     }

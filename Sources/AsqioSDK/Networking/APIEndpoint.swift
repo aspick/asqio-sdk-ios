@@ -12,7 +12,7 @@ enum HTTPMethod: String {
 enum APIEndpoint {
     // MARK: - Tickets
     case listTickets(page: Int, perPage: Int)
-    case createTicket(message: String, title: String?, topicId: String?, context: [String: String]?, deviceInfo: DeviceInfo)
+    case createTicket(message: String, title: String?, topicId: String?, context: [String: String]?, deviceInfo: DeviceInfo, images: [OutgoingImage] = [])
     case getTicket(id: String)
     case markAsRead(ticketId: String)
     case unreadCount
@@ -22,7 +22,7 @@ enum APIEndpoint {
 
     // MARK: - Messages
     case listMessages(ticketId: String, page: Int, perPage: Int)
-    case postMessage(ticketId: String, body: String)
+    case postMessage(ticketId: String, body: String, images: [OutgoingImage])
 
     // MARK: - Devices
     case registerDevice(pushToken: String, tokenType: TokenType, deviceInfo: DeviceInfo)
@@ -44,7 +44,7 @@ enum APIEndpoint {
             return "/api/v1/unread_count"
         case .listMessages(let ticketId, _, _):
             return "/api/v1/tickets/\(ticketId)/messages"
-        case .postMessage(let ticketId, _):
+        case .postMessage(let ticketId, _, _):
             return "/api/v1/tickets/\(ticketId)/messages"
         case .registerDevice:
             return "/api/v1/devices"
@@ -87,10 +87,41 @@ enum APIEndpoint {
         }
     }
 
+    /// 画像を付けるときのリクエストボディ。画像がなければ nil で、`body` を JSON で送る
+    var multipartBody: MultipartFormData? {
+        switch self {
+        case .createTicket(let message, _, _, _, _, let images), .postMessage(_, let message, let images):
+            guard !images.isEmpty else { return nil }
+
+            var form = MultipartFormData()
+            for (name, value) in body ?? [:] where name != "message" {
+                if let text = value as? String {
+                    form.append(text, name: name)
+                } else if let json = try? JSONSerialization.data(withJSONObject: value) {
+                    // context[キー] の形だと、キーに [ や " があるときに違う名前で届くので、JSON のまま送る
+                    form.append(String(decoding: json, as: UTF8.self), name: name)
+                }
+            }
+            form.append(message, name: "message[body]")
+            for (index, image) in images.enumerated() {
+                form.append(
+                    image.data,
+                    name: "message[attachments][]",
+                    filename: "image-\(index + 1).jpg",
+                    contentType: OutgoingImage.contentType
+                )
+            }
+            return form
+
+        default:
+            return nil
+        }
+    }
+
     /// リクエストボディ
     var body: [String: Any]? {
         switch self {
-        case .createTicket(let message, let title, let topicId, let context, let deviceInfo):
+        case .createTicket(let message, let title, let topicId, let context, let deviceInfo, _):
             var body: [String: Any] = [
                 "message": message
             ]
@@ -106,7 +137,7 @@ enum APIEndpoint {
             }
             return body
 
-        case .postMessage(_, let messageBody):
+        case .postMessage(_, let messageBody, _):
             return [
                 "message": [
                     "body": messageBody

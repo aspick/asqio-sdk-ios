@@ -12,11 +12,16 @@ actor APIClient {
     private let decoder: JSONDecoder
     private let encoder: JSONEncoder
 
-    init(baseURL: URL, tenantKey: String, jwtProvider: @escaping JWTProvider) {
+    init(
+        baseURL: URL,
+        tenantKey: String,
+        jwtProvider: @escaping JWTProvider,
+        session: URLSession = .shared
+    ) {
         self.baseURL = baseURL
         self.tenantKey = tenantKey
         self.jwtProvider = jwtProvider
-        self.session = URLSession.shared
+        self.session = session
 
         self.decoder = JSONDecoder()
         self.decoder.dateDecodingStrategy = .iso8601
@@ -66,7 +71,10 @@ actor APIClient {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
         // ボディ設定
-        if let body = endpoint.body {
+        if let form = endpoint.multipartBody {
+            request.setValue(form.contentType, forHTTPHeaderField: "Content-Type")
+            request.httpBody = form.data
+        } else if let body = endpoint.body {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
 

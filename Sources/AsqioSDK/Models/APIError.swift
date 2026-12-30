@@ -8,6 +8,12 @@ public enum APIErrorCode: String, Codable, Sendable {
     case notFound = "NOT_FOUND"
     case validationError = "VALIDATION_ERROR"
     case badRequest = "BAD_REQUEST"
+    case attachmentsDisabled = "ATTACHMENTS_DISABLED"
+    case tooManyAttachments = "TOO_MANY_ATTACHMENTS"
+    case attachmentTooLarge = "ATTACHMENT_TOO_LARGE"
+    case unsupportedMediaType = "UNSUPPORTED_MEDIA_TYPE"
+    case attachmentInvalid = "ATTACHMENT_INVALID"
+    case temporarilyUnavailable = "TEMPORARILY_UNAVAILABLE"
     case internalServerError = "INTERNAL_SERVER_ERROR"
     case unknown = "UNKNOWN"
 
@@ -15,6 +21,20 @@ public enum APIErrorCode: String, Codable, Sendable {
         let container = try decoder.singleValueContainer()
         let rawValue = try container.decode(String.self)
         self = APIErrorCode(rawValue: rawValue) ?? .unknown
+    }
+
+    /// 画像が原因で送れなかったときに、画面に出す文。ほかのエラーでは nil
+    var attachmentErrorDescription: String? {
+        switch self {
+        case .attachmentsDisabled:
+            return NSLocalizedString("現在、画像は送信できません。画像を外して送信してください", comment: "")
+        case .tooManyAttachments, .attachmentTooLarge, .unsupportedMediaType, .attachmentInvalid:
+            return NSLocalizedString("送信できない画像があります。別の画像を選んでください", comment: "")
+        case .temporarilyUnavailable:
+            return NSLocalizedString("画像を送信できませんでした。しばらくしてからもう一度お試しください", comment: "")
+        default:
+            return nil
+        }
     }
 }
 
@@ -52,7 +72,7 @@ extension AsqioError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .apiError(let code, let message, let statusCode):
-            return "API Error (\(statusCode)): [\(code.rawValue)] \(message)"
+            return code.attachmentErrorDescription ?? "API Error (\(statusCode)): [\(code.rawValue)] \(message)"
         case .networkError(let error):
             return "Network Error: \(error.localizedDescription)"
         case .decodingError(let error):

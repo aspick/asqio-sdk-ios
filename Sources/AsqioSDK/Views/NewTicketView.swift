@@ -5,6 +5,7 @@ public struct NewTicketView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel: NewTicketViewModel
     private let context: [String: String]?
+    private let allowsImageAttachments: Bool
     private let onCreated: ((Ticket) -> Void)?
 
     @FocusState private var isMessageFocused: Bool
@@ -21,14 +22,17 @@ public struct NewTicketView: View {
     /// - Parameters:
     ///   - ticketService: チケットサービス
     ///   - context: チケットに付与するコンテキスト
+    ///   - allowsImageAttachments: 画像を付けて送れるようにするか。テナントで画像の添付が有効なときに true にする
     ///   - onCreated: チケット作成完了時のコールバック
     public init(
         ticketService: TicketService,
         context: [String: String]? = nil,
+        allowsImageAttachments: Bool = false,
         onCreated: ((Ticket) -> Void)? = nil
     ) {
         self._viewModel = StateObject(wrappedValue: NewTicketViewModel(ticketService: ticketService))
         self.context = context
+        self.allowsImageAttachments = allowsImageAttachments
         self.onCreated = onCreated
     }
 
@@ -58,6 +62,19 @@ public struct NewTicketView: View {
                     Text("お問い合わせ内容")
                 } footer: {
                     Text("できるだけ詳しくお書きください")
+                }
+
+                if allowsImageAttachments {
+                    Section {
+                        if !viewModel.imageDraft.isEmpty {
+                            ImageDraftStrip(draft: $viewModel.imageDraft)
+                        }
+                        ImagePickerButton(draft: $viewModel.imageDraft) {
+                            Label("画像を追加", systemImage: "photo.on.rectangle")
+                        }
+                    } footer: {
+                        Text("スクリーンショットなどを \(OutgoingImage.maxCount) 枚まで送れます")
+                    }
                 }
             }
         }
@@ -136,6 +153,7 @@ public struct NewTicketView: View {
 final class NewTicketViewModel: ObservableObject {
     @Published var title = ""
     @Published var message = ""
+    @Published var imageDraft = ImageDraft()
     @Published var selectedTopicId: String?
     @Published var topics: [Topic] = []
     @Published var isSubmitting = false
@@ -145,12 +163,12 @@ final class NewTicketViewModel: ObservableObject {
     private let ticketService: TicketService
 
     var canSubmit: Bool {
-        !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSubmitting
+        !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSubmitting && !imageDraft.isLoading
     }
 
-    /// 件名か本文に、書きかけの文があるか
+    /// 件名か本文に書きかけの文があるか、画像を選んでいるか
     var hasDraft: Bool {
-        !(title + message).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !(title + message).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !imageDraft.isEmpty
     }
 
     init(ticketService: TicketService) {
@@ -177,7 +195,8 @@ final class NewTicketViewModel: ObservableObject {
                 message: trimmedMessage,
                 title: titleToSend.isEmpty ? nil : titleToSend,
                 topicId: selectedTopicId,
-                context: context
+                context: context,
+                images: imageDraft.images
             )
             isSubmitting = false
             return ticket

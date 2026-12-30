@@ -146,9 +146,14 @@ public final class AsqioSupport: @unchecked Sendable {
     /// - Parameters:
     ///   - context: 新規チケット作成時に付与するコンテキスト
     ///   - showsCloseButton: 左上に閉じるボタンを出すか。シートなど、閉じられる形で表示するときに true にする
+    ///   - allowsImageAttachments: 画像を付けて送れるようにするか。テナントで画像の添付が有効なときに true にする
     /// - Returns: チケット一覧の SwiftUI View
     @MainActor
-    public func ticketListView(context: [String: String]? = nil, showsCloseButton: Bool = false) -> some View {
+    public func ticketListView(
+        context: [String: String]? = nil,
+        showsCloseButton: Bool = false,
+        allowsImageAttachments: Bool = false
+    ) -> some View {
         guard let ticketService = try? ticketService,
               let messageService = try? messageService else {
             return AnyView(
@@ -173,7 +178,8 @@ public final class AsqioSupport: @unchecked Sendable {
             ticketService: ticketService,
             messageService: messageService,
             context: context,
-            showsCloseButton: showsCloseButton
+            showsCloseButton: showsCloseButton,
+            allowsImageAttachments: allowsImageAttachments
         )
 
         return AnyView(view)

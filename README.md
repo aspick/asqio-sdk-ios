@@ -6,7 +6,7 @@
 
 - iOS 16.0+ / macOS 13.0+
 - Swift 5.9+
-- 外部依存なし（Foundation + SwiftUI のみ）
+- 外部依存なし（Apple の標準フレームワークのみ）
 
 ## インストール
 
@@ -63,6 +63,19 @@ AsqioSupport.shared.ticketListView(context: ["source": "settings"])
     AsqioSupport.shared.ticketListView(showsCloseButton: true)
 }
 ```
+
+#### 画像の添付
+
+`allowsImageAttachments` を `true` にすると、新規作成の画面と返信欄に、画像を付けるボタンが出ます（既定は `false`）。
+
+```swift
+AsqioSupport.shared.ticketListView(allowsImageAttachments: true)
+```
+
+- asqio の管理画面で、テナントの画像の添付も有効にしてください。無効のまま画像を送るとエラーになります。
+- 1 通に 4 枚まで付けられます。長い辺が 3,000 px を超える画像は縮め、JPEG に変換して送ります。位置情報などの撮影情報と、元のファイル名は送りません。
+- 写真を選ぶ画面は OS のものを使うので、写真へのアクセスの許可（`Info.plist` の記述）は要りません。
+- 運営者が返信に付けた画像は、この設定に関係なく表示します。
 
 ### 3. プッシュ通知の登録
 
