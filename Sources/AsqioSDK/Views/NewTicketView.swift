@@ -60,6 +60,13 @@ public struct NewTicketView: View {
                     Text("できるだけ詳しくお書きください")
                 }
             }
+            #if os(iOS)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isMessageFocused {
+                    keyboardBar
+                }
+            }
+            #endif
         }
         .navigationTitle("新規お問い合わせ")
         #if os(iOS)
@@ -75,15 +82,6 @@ public struct NewTicketView: View {
                 sendButton
             }
             #endif
-
-            ToolbarItem(placement: .keyboard) {
-                HStack {
-                    Spacer()
-                    Button("完了") {
-                        isMessageFocused = false
-                    }
-                }
-            }
         }
         .guardsDraft(viewModel.hasDraft, isSending: viewModel.isSubmitting)
         .disabled(viewModel.isSubmitting)
@@ -111,6 +109,29 @@ public struct NewTicketView: View {
             isMessageFocused = true
         }
     }
+
+    #if os(iOS)
+    /// 本文を書いている間、キーボードのすぐ上に出す「完了」の帯
+    ///
+    /// `ToolbarItem(placement: .keyboard)` は使わない。iOS 26 では、このあとに開いた画面で、
+    /// 入力欄がキーボードに隠れる。
+    private var keyboardBar: some View {
+        HStack {
+            Spacer()
+            Button {
+                isMessageFocused = false
+            } label: {
+                Text("完了")
+                    .fontWeight(.semibold)
+                    .padding(.horizontal)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+        }
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+    #endif
 
     private var sendButton: some View {
         Button("送信") {
