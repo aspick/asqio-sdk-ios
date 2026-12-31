@@ -16,7 +16,7 @@
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/aspick/asqio-sdk-ios.git", from: "1.0.0")
+    .package(url: "https://github.com/aspick/asqio-sdk-ios.git", from: "0.4.0")
 ]
 ```
 
