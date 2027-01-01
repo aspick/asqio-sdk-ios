@@ -6,12 +6,13 @@ extension View {
     /// - 書きかけの文があるときの戻るボタンは、破棄してよいかを確認してから戻る。送信中は押せない
     ///   （どちらのときも、端からのスワイプでは戻れない）
     /// - シートで表示されているときは、下に引いても閉じない
+    /// - `isFocused` の間も、下に引いてもシートは閉じない。引いたときに、キーボードだけを閉じる画面で使う
     ///
     /// iOS 以外では何もしない。
     @ViewBuilder
-    func guardsDraft(_ hasDraft: Bool, isSending: Bool) -> some View {
+    func guardsDraft(_ hasDraft: Bool, isSending: Bool, isFocused: Bool = false) -> some View {
         #if os(iOS)
-        modifier(DraftGuardModifier(hasDraft: hasDraft, isSending: isSending))
+        modifier(DraftGuardModifier(hasDraft: hasDraft, isSending: isSending, isFocused: isFocused))
         #else
         self
         #endif
@@ -22,6 +23,7 @@ extension View {
 private struct DraftGuardModifier: ViewModifier {
     let hasDraft: Bool
     let isSending: Bool
+    let isFocused: Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var showsConfirmation = false
@@ -31,7 +33,7 @@ private struct DraftGuardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .navigationBarBackButtonHidden(isGuarding)
-            .interactiveDismissDisabled(isGuarding)
+            .interactiveDismissDisabled(isGuarding || isFocused)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if isGuarding {

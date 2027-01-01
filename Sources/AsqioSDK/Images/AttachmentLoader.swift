@@ -5,14 +5,11 @@ actor AttachmentLoader {
     /// URL の期限が切れている。メッセージを取り直すと、新しい URL を受け取れる
     struct URLExpired: Error {}
 
-    /// 画像を端末のディスクに残さない
-    private static let session = URLSession(configuration: .ephemeral)
-
     private let session: URLSession
     // URL は取得のたびに変わるので、添付の id で覚える
     private let cache = NSCache<NSString, NSData>()
 
-    init(session: URLSession = AttachmentLoader.session) {
+    init(session: URLSession = .asqio) {
         self.session = session
         cache.totalCostLimit = 50 * 1024 * 1024
     }

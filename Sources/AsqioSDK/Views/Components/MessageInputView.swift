@@ -3,14 +3,12 @@ import SwiftUI
 /// メッセージ入力フォーム
 struct MessageInputView: View {
     @Binding var text: String
+    let isFocused: FocusState<Bool>.Binding
     /// 選んだ画像。nil なら、画像を付けるボタンを出さない
     let imageDraft: Binding<ImageDraft>?
-    let placeholder: String
     let onSend: () -> Void
     let isSending: Bool
     let canSend: Bool
-
-    @FocusState private var isFocused: Bool
 
     private var inputBackgroundColor: Color {
         #if os(iOS)
@@ -30,15 +28,15 @@ struct MessageInputView: View {
 
     init(
         text: Binding<String>,
+        isFocused: FocusState<Bool>.Binding,
         imageDraft: Binding<ImageDraft>? = nil,
-        placeholder: String = "メッセージを入力",
         isSending: Bool = false,
         canSend: Bool,
         onSend: @escaping () -> Void
     ) {
         self._text = text
+        self.isFocused = isFocused
         self.imageDraft = imageDraft
-        self.placeholder = placeholder
         self.isSending = isSending
         self.canSend = canSend
         self.onSend = onSend
@@ -69,14 +67,14 @@ struct MessageInputView: View {
                 .disabled(isSending)
             }
 
-            TextField(placeholder, text: $text, axis: .vertical)
+            TextField("メッセージを入力", text: $text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .background(inputBackgroundColor)
                 .cornerRadius(20)
                 .lineLimit(1...5)
-                .focused($isFocused)
+                .focused(isFocused)
 
             Button(action: onSend) {
                 if isSending {
@@ -93,10 +91,11 @@ struct MessageInputView: View {
 }
 
 #Preview {
+    let isFocused = FocusState<Bool>().projectedValue
     VStack {
         Spacer()
-        MessageInputView(text: .constant(""), canSend: false, onSend: {})
-        MessageInputView(text: .constant("テストメッセージ"), canSend: true, onSend: {})
-        MessageInputView(text: .constant("送信中..."), isSending: true, canSend: false, onSend: {})
+        MessageInputView(text: .constant(""), isFocused: isFocused, canSend: false, onSend: {})
+        MessageInputView(text: .constant("テストメッセージ"), isFocused: isFocused, canSend: true, onSend: {})
+        MessageInputView(text: .constant("送信中..."), isFocused: isFocused, isSending: true, canSend: false, onSend: {})
     }
 }

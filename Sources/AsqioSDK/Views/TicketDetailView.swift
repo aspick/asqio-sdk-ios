@@ -4,6 +4,7 @@ import SwiftUI
 public struct TicketDetailView: View {
     @StateObject private var viewModel: TicketDetailViewModel
     @State private var viewedAttachment: Attachment?
+    @FocusState private var isInputFocused: Bool
     private let allowsImageAttachments: Bool
     private let onRead: (() -> Void)?
 
@@ -40,6 +41,7 @@ public struct TicketDetailView: View {
 
             MessageInputView(
                 text: $viewModel.newMessageText,
+                isFocused: $isInputFocused,
                 imageDraft: allowsImageAttachments ? $viewModel.imageDraft : nil,
                 isSending: viewModel.isSending,
                 canSend: viewModel.canSend
@@ -53,7 +55,7 @@ public struct TicketDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .guardsDraft(viewModel.hasDraft, isSending: viewModel.isSending)
+        .guardsDraft(viewModel.hasDraft, isSending: viewModel.isSending, isFocused: isInputFocused)
         .task {
             await viewModel.loadMessages()
             await viewModel.markAsRead()
@@ -93,6 +95,9 @@ public struct TicketDetailView: View {
                 }
                 .padding(.vertical)
             }
+            // メッセージを読み返せるように、下に引くか、メッセージの側を押すと、キーボードだけを閉じる
+            .scrollDismissesKeyboard(.interactively)
+            .onTapGesture { isInputFocused = false }
             .onChange(of: viewModel.messages.count) { _ in
                 if let lastMessage = viewModel.messages.last {
                     withAnimation {

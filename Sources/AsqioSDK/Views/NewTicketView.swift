@@ -58,6 +58,18 @@ public struct NewTicketView: View {
                     TextEditor(text: $viewModel.message)
                         .frame(minHeight: 150)
                         .focused($isMessageFocused)
+                        #if os(iOS)
+                        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidChangeNotification)) { notification in
+                            guard isMessageFocused, let textView = notification.object as? UITextView else { return }
+                            // 増えた行の高さが、画面に反映されてから動かす。
+                            // 一度に長い文が入ると、入力欄が落ち着くまで少しかかるので、もう一度合わせる
+                            for delay in [0, 0.1] {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                                    textView.scrollCaretIntoView()
+                                }
+                            }
+                        }
+                        #endif
                 } header: {
                     Text("お問い合わせ内容")
                 } footer: {
@@ -77,6 +89,13 @@ public struct NewTicketView: View {
                     }
                 }
             }
+            #if os(iOS)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isMessageFocused {
+                    keyboardBar
+                }
+            }
+            #endif
         }
         .navigationTitle("新規お問い合わせ")
         #if os(iOS)
@@ -92,15 +111,6 @@ public struct NewTicketView: View {
                 sendButton
             }
             #endif
-
-            ToolbarItem(placement: .keyboard) {
-                HStack {
-                    Spacer()
-                    Button("完了") {
-                        isMessageFocused = false
-                    }
-                }
-            }
         }
         .guardsDraft(viewModel.hasDraft, isSending: viewModel.isSubmitting)
         .disabled(viewModel.isSubmitting)
@@ -129,6 +139,29 @@ public struct NewTicketView: View {
         }
     }
 
+    #if os(iOS)
+    /// 本文を書いている間、キーボードのすぐ上に出す「完了」の帯
+    ///
+    /// `ToolbarItem(placement: .keyboard)` は使わない。iOS 26 では、このあとに開いた画面で、
+    /// 入力欄がキーボードに隠れる。
+    private var keyboardBar: some View {
+        HStack {
+            Spacer()
+            Button {
+                isMessageFocused = false
+            } label: {
+                Text("完了")
+                    .fontWeight(.semibold)
+                    .padding(.horizontal)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+        }
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+    #endif
+
     private var sendButton: some View {
         Button("送信") {
             Task {
@@ -146,6 +179,30 @@ public struct NewTicketView: View {
         }
     }
 }
+
+// MARK: - Caret
+
+#if os(iOS)
+private extension UITextView {
+    /// 書いている位置が見えるところまで、外側のスクロールを動かす
+    ///
+    /// `Form` の中の `TextEditor` は、文に合わせて下に伸びるだけで、`Form` は付いてこない。
+    /// そのままだと、長い文を書いたときに、書いている行がキーボードに隠れる。
+    func scrollCaretIntoView() {
+        // UITextView 自身も UIScrollView なので、親から探す
+        let ancestors = sequence(first: self as UIView, next: \.superview).dropFirst()
+        guard isFirstResponder, let caret = selectedTextRange?.end,
+              let scrollView = ancestors.first(where: { $0 is UIScrollView }) as? UIScrollView,
+              !scrollView.isDragging else { return }
+
+        let caretFrame = caretRect(for: caret)
+        guard !caretFrame.isNull, !caretFrame.isInfinite else { return }
+
+        let rect = convert(caretFrame, to: scrollView).insetBy(dx: 0, dy: -8)
+        scrollView.scrollRectToVisible(rect, animated: false)
+    }
+}
+#endif
 
 // MARK: - ViewModel
 
