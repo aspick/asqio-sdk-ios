@@ -16,7 +16,7 @@ actor APIClient {
         baseURL: URL,
         tenantKey: String,
         jwtProvider: @escaping JWTProvider,
-        session: URLSession = .shared
+        session: URLSession = .asqio
     ) {
         self.baseURL = baseURL
         self.tenantKey = tenantKey
