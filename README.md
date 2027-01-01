@@ -64,6 +64,17 @@ AsqioSupport.shared.ticketListView(context: ["source": "settings"])
 }
 ```
 
+通知やリンクから別の画面を開くときなど、アプリの側から画面を閉じることがあるなら、`onAsqioInputStateChange` で入力の状態を受け取れます。
+
+```swift
+AsqioSupport.shared.ticketListView(showsCloseButton: true)
+    .onAsqioInputStateChange { inputState = $0 }
+```
+
+- `.empty`: 閉じても失われるものはありません。
+- `.editing`: 書きかけの文か、選んだ画像があります。閉じると消えます。送信に失敗したあとも、この状態に戻ります。
+- `.sending`: 送信しています。閉じると、送れたかどうかを利用者に知らせられません。
+
 #### 画像の添付
 
 `allowsImageAttachments` を `true` にすると、新規作成の画面と返信欄に、画像を付けるボタンが出ます（既定は `false`）。

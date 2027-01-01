@@ -67,6 +67,7 @@ public struct TicketDetailView: View {
                 Text(error.localizedDescription)
             }
         }
+        .reportsInputState(hasDraft: viewModel.hasDraft, isSending: viewModel.isSending)
     }
 
     private var messageList: some View {

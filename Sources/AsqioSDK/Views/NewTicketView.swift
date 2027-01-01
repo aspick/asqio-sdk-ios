@@ -127,6 +127,7 @@ public struct NewTicketView: View {
         .onAppear {
             isMessageFocused = true
         }
+        .reportsInputState(hasDraft: viewModel.hasDraft, isSending: viewModel.isSubmitting)
     }
 
     private var sendButton: some View {
@@ -198,6 +199,9 @@ final class NewTicketViewModel: ObservableObject {
                 context: context,
                 images: imageDraft.images
             )
+            title = ""
+            message = ""
+            imageDraft = ImageDraft()
             isSubmitting = false
             return ticket
         } catch let asqioError as AsqioError {
