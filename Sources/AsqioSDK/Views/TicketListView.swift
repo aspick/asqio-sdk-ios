@@ -64,6 +64,8 @@ public struct TicketListView: View {
                 await viewModel.loadTickets()
             }
         }
+        // 一覧には入力がない。開いたときに、はじめの状態を伝える
+        .reportsInputState(hasDraft: false, isSending: false)
     }
 
     private var newTicketButton: some View {

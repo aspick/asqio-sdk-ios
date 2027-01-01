@@ -54,6 +54,27 @@ final class InputStateTests: XCTestCase {
         RunLoop.main.run(until: Date() + 0.05)
     }
 
+    func testListReportsEmptyOnlyOnceWhenOpened() {
+        let client = APIClient(
+            baseURL: AsqioConfiguration.defaultBaseURL,
+            tenantKey: "test-tenant",
+            jwtProvider: { "test-jwt-token" },
+            session: StubServer.session { _ in .init(status: 500) }
+        )
+        window.contentView = nil
+        update {}
+        received = []
+        window.contentView = NSHostingView(
+            rootView: TicketListView(ticketService: TicketService(client: client), messageService: MessageService(client: client))
+                .onAsqioInputStateChange { [unowned self] in received.append($0) }
+        )
+        // 読み込みが終わって、中身が入れ替わるまで待つ
+        for _ in 0..<5 { update {} }
+
+        XCTAssertEqual(StubServer.requests.count, 1)
+        XCTAssertEqual(received, [.empty])
+    }
+
     func testEndsEmptyWhenSent() {
         update { model.hasDraft = false; model.isSending = false }
 
