@@ -31,6 +31,29 @@ final class DraftTests: XCTestCase {
         XCTAssertFalse(viewModel.hasDraft)
     }
 
+    func testNewTicketHasNoDraftWhenSendingEnds() async {
+        let json = #"{"id": "ticket-1", "unread": false, "created_at": "2024-01-15T11:00:00Z", "updated_at": "2024-01-15T11:00:00Z"}"#
+        for (status, hasDraft) in [(201, false), (500, true)] {
+            let client = APIClient(
+                baseURL: AsqioConfiguration.defaultBaseURL,
+                tenantKey: "test-tenant",
+                jwtProvider: { "test-jwt-token" },
+                session: StubServer.session { _ in .init(status: status, body: Data(json.utf8)) }
+            )
+            let viewModel = NewTicketViewModel(ticketService: TicketService(client: client))
+            viewModel.title = "件名"
+            viewModel.message = "本文"
+            var drafts: [Bool] = []
+            let sending = viewModel.$isSubmitting.dropFirst().sink { _ in drafts.append(viewModel.hasDraft) }
+
+            let ticket = await viewModel.createTicket(context: nil)
+            sending.cancel()
+
+            XCTAssertEqual(ticket != nil, status == 201)
+            XCTAssertEqual(drafts, [true, hasDraft])
+        }
+    }
+
     func testReplyHasDraftOnlyWhenTextIsWritten() {
         let ticket = Ticket(
             id: "ticket-1",
