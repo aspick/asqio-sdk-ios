@@ -58,6 +58,18 @@ public struct NewTicketView: View {
                     TextEditor(text: $viewModel.message)
                         .frame(minHeight: 150)
                         .focused($isMessageFocused)
+                        #if os(iOS)
+                        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidChangeNotification)) { notification in
+                            guard isMessageFocused, let textView = notification.object as? UITextView else { return }
+                            // 増えた行の高さが、画面に反映されてから動かす。
+                            // 一度に長い文が入ると、入力欄が落ち着くまで少しかかるので、もう一度合わせる
+                            for delay in [0, 0.1] {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                                    textView.scrollCaretIntoView()
+                                }
+                            }
+                        }
+                        #endif
                 } header: {
                     Text("お問い合わせ内容")
                 } footer: {
@@ -167,6 +179,30 @@ public struct NewTicketView: View {
         }
     }
 }
+
+// MARK: - Caret
+
+#if os(iOS)
+private extension UITextView {
+    /// 書いている位置が見えるところまで、外側のスクロールを動かす
+    ///
+    /// `Form` の中の `TextEditor` は、文に合わせて下に伸びるだけで、`Form` は付いてこない。
+    /// そのままだと、長い文を書いたときに、書いている行がキーボードに隠れる。
+    func scrollCaretIntoView() {
+        // UITextView 自身も UIScrollView なので、親から探す
+        let ancestors = sequence(first: self as UIView, next: \.superview).dropFirst()
+        guard isFirstResponder, let caret = selectedTextRange?.end,
+              let scrollView = ancestors.first(where: { $0 is UIScrollView }) as? UIScrollView,
+              !scrollView.isDragging else { return }
+
+        let caretFrame = caretRect(for: caret)
+        guard !caretFrame.isNull, !caretFrame.isInfinite else { return }
+
+        let rect = convert(caretFrame, to: scrollView).insetBy(dx: 0, dy: -8)
+        scrollView.scrollRectToVisible(rect, animated: false)
+    }
+}
+#endif
 
 // MARK: - ViewModel
 
