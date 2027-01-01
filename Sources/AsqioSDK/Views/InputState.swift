@@ -22,6 +22,7 @@ extension View {
     /// ```
     ///
     /// 画面がなくなったときは `.empty` を渡す。タブの切り替えなどで隠れただけなら、書きかけが残っているので渡さない。
+    /// アプリの側から閉じたときは、届くのを待たずに `.empty` として扱う。
     /// 重ねて付けたときは、内側だけが呼ばれる。
     public func onAsqioInputStateChange(perform action: @escaping (AsqioInputState) -> Void) -> some View {
         environment(\.asqioInputStateAction, action)
@@ -41,9 +42,11 @@ private struct InputStateReportModifier: ViewModifier {
     @StateObject private var reporter = InputStateReporter()
 
     func body(content: Content) -> some View {
-        content
-            .onAppear { reporter.report(state, to: action) }
-            .onChange(of: state) { reporter.report($0, to: action) }
+        // アプリが渡し直したときに、古いほうを呼ばない
+        reporter.action = action
+        return content
+            .onAppear { reporter.state = state }
+            .onChange(of: state) { reporter.state = $0 }
             .onChange(of: isPresented) { reporter.isClosed = !$0 }
     }
 }
@@ -53,20 +56,16 @@ private struct InputStateReportModifier: ViewModifier {
 /// `onDisappear` は、書きかけを残したまま隠れただけのときにも呼ばれるので使わない。
 /// 戻ったあとも、次の画面を開くまで前の画面が残ることがあるので、`deinit` だけにも頼らない。
 private final class InputStateReporter: ObservableObject {
+    var action: (AsqioInputState) -> Void = { _ in }
+    var state = AsqioInputState.empty {
+        didSet { reportIfChanged() }
+    }
     /// 閉じたあとに送信が終わっても、もうない画面の状態は伝えない
     var isClosed = false {
         didSet { reportIfChanged() }
     }
 
-    private var state = AsqioInputState.empty
     private var reported: AsqioInputState?
-    private var action: (AsqioInputState) -> Void = { _ in }
-
-    func report(_ state: AsqioInputState, to action: @escaping (AsqioInputState) -> Void) {
-        self.state = state
-        self.action = action
-        reportIfChanged()
-    }
 
     private func reportIfChanged() {
         let current = isClosed ? .empty : state

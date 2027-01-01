@@ -37,12 +37,16 @@ final class InputStateTests: XCTestCase {
     private let model = Model()
     private var received: [AsqioInputState] = []
     private var window: NSWindow!
+    private let hostingView = NSHostingView(rootView: AnyView(EmptyView()))
+
+    private func show(onChange: @escaping (AsqioInputState) -> Void) {
+        hostingView.rootView = AnyView(Screen(model: model).onAsqioInputStateChange(perform: onChange))
+    }
 
     override func setUp() async throws {
         window = NSWindow(contentRect: .init(x: 0, y: 0, width: 100, height: 100), styleMask: [], backing: .buffered, defer: false)
-        window.contentView = NSHostingView(rootView: Screen(model: model).onAsqioInputStateChange { [unowned self] in
-            received.append($0)
-        })
+        window.contentView = hostingView
+        show { [unowned self] in received.append($0) }
         update { model.hasDraft = true }
         update { model.isSending = true }
     }
@@ -91,6 +95,17 @@ final class InputStateTests: XCTestCase {
         update { model.isShown = false }
 
         XCTAssertEqual(received.suffix(3), [.editing, .sending, .empty])
+    }
+
+    func testCallsTheLatestAction() {
+        var latest: [AsqioInputState] = []
+        update { show { latest.append($0) } }
+        XCTAssertEqual(latest, [])
+
+        update { model.isShown = false }
+
+        XCTAssertEqual(latest, [.empty])
+        XCTAssertEqual(received.last, .sending)
     }
 
     func testStaysEmptyWhenSendingFailsAfterGoingBack() {

@@ -75,6 +75,8 @@ AsqioSupport.shared.ticketListView(showsCloseButton: true)
 - `.editing`: 書きかけの文か、選んだ画像があります。閉じると消えます。送信に失敗したあとも、この状態に戻ります。
 - `.sending`: 送信しています。閉じると、送れたかどうかを利用者に知らせられません。
 
+アプリの側から閉じたときは、次の状態が届くのを待たずに、`.empty` として扱ってください。
+
 #### 画像の添付
 
 `allowsImageAttachments` を `true` にすると、新規作成の画面と返信欄に、画像を付けるボタンが出ます（既定は `false`）。
